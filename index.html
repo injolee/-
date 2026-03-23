@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>칠판 테마 학생 추첨 룰렛</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Pretendard:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Pretendard', sans-serif;
+            /* 칠판 느낌의 짙은 녹색 배경 */
+            background-color: #2d5a42;
+            background-image: 
+                radial-gradient(circle at 50% 50%, rgba(255,255,255,0.05) 0%, transparent 80%),
+                url('https://www.transparenttextures.com/patterns/dark-matter.png');
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            padding: 20px;
+            overflow-x: hidden;
+        }
+
+        /* 칠판 테두리 느낌 */
+        .blackboard-frame {
+            border: 12px solid #5d4037;
+            border-radius: 8px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.5), inset 0 0 50px rgba(0,0,0,0.2);
+            padding: 40px;
+            background: rgba(45, 90, 66, 0.9);
+            position: relative;
+        }
+
+        #canvas-container {
+            position: relative;
+            width: 450px;
+            height: 450px;
+            max-width: 85vw;
+            max-height: 85vw;
+            margin-bottom: 20px;
+        }
+
+        #wheel {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 8px solid #f0f0f0;
+            box-shadow: 0 0 20px rgba(0,0,0,0.3);
+            transition: transform 4s cubic-bezier(0.15, 0, 0.15, 1);
+        }
+
+        .pointer {
+            position: absolute;
+            top: -25px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 20px solid transparent;
+            border-right: 20px solid transparent;
+            border-top: 40px solid #ffeb3b; /* 분필 노란색 느낌 */
+            z-index: 10;
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.4));
+        }
+
+        .center-dot {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 30px;
+            height: 30px;
+            background: #fff;
+            border-radius: 50%;
+            z-index: 5;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+        }
+
+        /* 칠판 글씨체 적용 */
+        .chalk-text {
+            font-family: 'Nanum Pen Script', cursive;
+            color: white;
+            text-shadow: 1px 1px 2px rgba(255,255,255,0.2);
+        }
+
+        .btn-chalk {
+            background: transparent;
+            border: 2px solid white;
+            color: white;
+            font-family: 'Nanum Pen Script', cursive;
+            font-size: 1.8rem;
+            transition: all 0.2s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn-chalk:hover {
+            background: rgba(255,255,255,0.1);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+
+        .btn-spin {
+            background: #e91e63;
+            color: white;
+            border: 4px solid #f8bbd0;
+        }
+
+        #modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            z-index: 100;
+            backdrop-filter: blur(8px);
+            align-items: center;
+            justify-content: center;
+        }
+
+        .result-card {
+            background: #2d5a42;
+            border: 8px solid #5d4037;
+            padding: 3rem;
+            border-radius: 1rem;
+            text-align: center;
+            color: white;
+            animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes popIn {
+            from { transform: scale(0.5); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="blackboard-frame flex flex-col items-center">
+        <div class="text-center mb-6">
+            <h1 class="chalk-text text-5xl mb-2">오늘의 발표자 추첨</h1>
+            <p class="chalk-text text-2xl opacity-80">행운의 주인공은 누구?</p>
+        </div>
+
+        <div id="canvas-container">
+            <div class="pointer"></div>
+            <div class="center-dot"></div>
+            <canvas id="wheel"></canvas>
+        </div>
+
+        <div class="mt-6 flex flex-col items-center gap-6 w-full">
+            <button id="spin-button" class="btn-spin px-16 py-3 rounded-xl text-3xl font-bold shadow-xl hover:scale-105 transition-transform">
+                돌리기!
+            </button>
+            
+            <div class="flex gap-4">
+                <button onclick="randomAssign()" class="btn-chalk px-6 py-1 rounded-lg">
+                    랜덤 명단 생성
+                </button>
+                <button onclick="openSettings()" class="btn-chalk px-6 py-1 rounded-lg">
+                    명단 직접 수정
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 결과 모달 -->
+    <div id="modal-overlay" onclick="closeModal()">
+        <div class="result-card" onclick="event.stopPropagation()">
+            <h2 class="chalk-text text-3xl mb-4">당첨자 확정!</h2>
+            <div id="winner-name" class="chalk-text text-7xl my-8 text-yellow-300">홍길동</div>
+            <button onclick="closeModal()" class="btn-chalk px-8 py-2 rounded-lg">확인</button>
+        </div>
+    </div>
+
+    <!-- 설정 모달 -->
+    <div id="settings-modal" class="hidden fixed inset-0 bg-black bg-opacity-70 z-[110] flex items-center justify-center p-4">
+        <div class="bg-[#2d5a42] border-4 border-[#5d4037] rounded-2xl p-6 w-full max-w-md">
+            <h2 class="chalk-text text-3xl mb-4">명단 편집</h2>
+            <textarea id="student-list-input" class="w-full h-48 p-3 bg-black bg-opacity-20 text-white border border-white border-opacity-30 rounded-lg focus:ring-2 focus:ring-yellow-400 outline-none mb-4" placeholder="이름을 입력하세요..."></textarea>
+            <div class="flex justify-end gap-3">
+                <button onclick="closeSettings()" class="chalk-text text-2xl px-4">취소</button>
+                <button onclick="saveSettings()" class="btn-chalk px-6 py-1 rounded-lg">저장</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('wheel');
+        const ctx = canvas.getContext('2d');
+        const spinBtn = document.getElementById('spin-button');
+        const winnerDisplay = document.getElementById('winner-name');
+        const modal = document.getElementById('modal-overlay');
+        const settingsModal = document.getElementById('settings-modal');
+        const studentInput = document.getElementById('student-list-input');
+
+        let students = ["민수", "서연", "도준", "예린", "우진", "지아", "건우", "사랑"];
+        let currentRotation = 0;
+        let isSpinning = false;
+
+        // 칠판에 어울리는 약간 빈티지한 색상들
+        const colors = [
+            '#e57373', '#81c784', '#64b5f6', '#fff176', 
+            '#ba68c8', '#ffb74d', '#a1887f', '#90a4ae',
+            '#4db6ac', '#dce775', '#f06292', '#9575cd'
+        ];
+
+        const randomFirstNames = ["김", "이", "박", "최", "정", "강", "조", "윤", "장", "임"];
+        const randomLastNames = ["서준", "하윤", "도윤", "은우", "지호", "예준", "수아", "지안", "하은", "서윤"];
+
+        function init() {
+            const size = 450;
+            canvas.width = size * 2;
+            canvas.height = size * 2;
+            ctx.scale(2, 2);
+            drawWheel();
+            studentInput.value = students.join(', ');
+        }
+
+        function drawWheel() {
+            const numSegments = students.length;
+            const arcSize = (2 * Math.PI) / numSegments;
+            const radius = 225;
+
+            ctx.clearRect(0, 0, 450, 450);
+
+            students.forEach((name, i) => {
+                const angle = i * arcSize;
+                
+                ctx.beginPath();
+                ctx.fillStyle = colors[i % colors.length];
+                ctx.moveTo(225, 225);
+                ctx.arc(225, 225, radius, angle, angle + arcSize);
+                ctx.lineTo(225, 225);
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+
+                ctx.save();
+                ctx.translate(225, 225);
+                ctx.rotate(angle + arcSize / 2);
+                ctx.textAlign = "right";
+                ctx.fillStyle = "#333";
+                ctx.font = "bold 16px Pretendard";
+                ctx.fillText(name, radius - 20, 6);
+                ctx.restore();
+            });
+        }
+
+        function randomAssign() {
+            const newList = [];
+            for(let i=0; i<10; i++) {
+                const f = randomFirstNames[Math.floor(Math.random() * randomFirstNames.length)];
+                const l = randomLastNames[Math.floor(Math.random() * randomLastNames.length)];
+                newList.push(f + l);
+            }
+            students = newList;
+            studentInput.value = students.join(', ');
+            drawWheel();
+            
+            // 시각적 피드백 (칠판 가루 날리는 느낌 대신 버튼 깜빡임 등 생략하고 즉시 반영)
+        }
+
+        function spin() {
+            if (isSpinning) return;
+            
+            isSpinning = true;
+            const spinRounds = 7 + Math.random() * 5;
+            const extraDegrees = Math.random() * 360;
+            const totalRotation = spinRounds * 360 + extraDegrees;
+            
+            currentRotation += totalRotation;
+            canvas.style.transform = `rotate(${currentRotation}deg)`;
+
+            setTimeout(() => {
+                isSpinning = false;
+                const finalAngle = (currentRotation % 360);
+                const realAngle = (360 - finalAngle + 270) % 360;
+                const arcSize = 360 / students.length;
+                const winnerIndex = Math.floor(realAngle / arcSize);
+                
+                showResult(students[winnerIndex]);
+            }, 4000);
+        }
+
+        function showResult(name) {
+            winnerDisplay.innerText = name;
+            modal.style.display = 'flex';
+        }
+
+        function closeModal() {
+            modal.style.display = 'none';
+        }
+
+        function openSettings() {
+            settingsModal.classList.remove('hidden');
+        }
+
+        function closeSettings() {
+            settingsModal.classList.add('hidden');
+        }
+
+        function saveSettings() {
+            const raw = studentInput.value;
+            const newList = raw.split(/[,\n]/).map(s => s.trim()).filter(s => s !== "");
+            
+            if (newList.length < 2) {
+                alert("최소 2명 이상의 이름을 입력해주세요.");
+                return;
+            }
+            
+            students = newList;
+            drawWheel();
+            closeSettings();
+        }
+
+        spinBtn.addEventListener('click', spin);
+        window.onload = init;
+    </script>
+</body>
+</html>
